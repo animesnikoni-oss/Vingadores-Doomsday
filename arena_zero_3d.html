@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ARENA ZERO — 3D</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#070b12;color:#eef5ff;font-family:system-ui,Arial}#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none}.panel{background:#091522d9;border:1px solid #5792b588;border-radius:12px;padding:10px 13px;box-shadow:0 8px 30px #0008}
+#stats{position:absolute;left:10px;top:10px;width:min(260px,67vw)}#level{font-size:20px;font-weight:900}.small{font-size:12px;color:#b4c8d9}.bar{height:8px;background:#263746;border-radius:20px;overflow:hidden;margin:5px 0 8px}.fill{height:100%;width:100%;background:linear-gradient(90deg,#00bd91,#65ffcf)}#xpfill{background:linear-gradient(90deg,#248cff,#81dcff);width:0%}
+#enemy{position:absolute;right:10px;top:10px;text-align:right}#message{position:absolute;top:27%;left:50%;transform:translate(-50%,-50%);font-size:clamp(24px,6vw,44px);font-weight:1000;text-shadow:0 4px 18px #000;opacity:0;transition:opacity .2s;text-align:center}
+#stick{position:absolute;bottom:22px;left:18px;width:116px;height:116px;border-radius:50%;border:2px solid #9ecce766;background:#0b203977;pointer-events:auto;touch-action:none}#nub{position:absolute;width:48px;height:48px;border-radius:50%;left:32px;top:32px;background:#b8e8ff88;border:2px solid #d7f4ff}
+#actions{position:absolute;right:15px;bottom:25px;display:flex;gap:9px;align-items:end}button{pointer-events:auto;color:white;background:linear-gradient(145deg,#15527b,#09253d);border:1px solid #63b9e8;border-radius:14px;padding:15px;font-weight:900;touch-action:manipulation}#hit{background:linear-gradient(145deg,#a32d37,#51131e);border-color:#ff7780;padding:22px}
+#start{position:fixed;inset:0;background:radial-gradient(ellipse at center,#1b344a,#05080e 75%);display:flex;align-items:center;justify-content:center;text-align:center;padding:20px}#card{max-width:520px;padding:28px;border:1px solid #4a8ab3;border-radius:20px;background:#091522ed}h1{font-size:clamp(36px,9vw,64px);margin:0;background:linear-gradient(90deg,#72d8ff,#fff,#00e2a6);color:transparent;background-clip:text;letter-spacing:3px}#card p{color:#b6c8d8;line-height:1.5}#card button{font-size:17px;padding:14px 28px}
+</style></head>
+<body><div id="game"></div>
+<div id="hud">
+<div id="stats" class="panel"><div id="level">LEVEL 1 <span class="small">/ 1000</span></div><div class="small">VIDA</div><div class="bar"><div id="hp" class="fill"></div></div><div class="small" id="xptext">0 / 9.000 XP</div><div class="bar"><div id="xp" class="fill"></div></div><div class="small">ELIMINAÇÕES: <b id="kills">0</b></div></div>
+<div id="enemy" class="panel"><b>ARENA ZERO</b><div class="small" id="wave">INIMIGOS: 0</div><div class="small">9.000 XP por nível</div></div><div id="message"></div>
+<div id="stick"><div id="nub"></div></div><div id="actions"><button id="jump">PULAR</button><button id="hit">ATACAR</button></div>
+</div>
+<div id="start"><div id="card"><h1>ARENA ZERO</h1><p>Combate 3D em terceira pessoa. Derrote inimigos, ganhe XP e evolua até o nível 1000.<br><br><b>PC:</b> WASD para mover, espaço para pular, clique ou J para atacar.<br><b>Celular:</b> joystick na tela e botões de ação.</p><button id="begin">ENTRAR NA ARENA</button></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x91a8b8);scene.fog=new THREE.Fog(0x91a8b8,28,90);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,150);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;document.querySelector('#game').appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xddeeff,0x39404a,2));const sun=new THREE.DirectionalLight(0xffedcf,3.2);sun.position.set(-12,22,9);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-35;sun.shadow.camera.right=35;sun.shadow.camera.top=35;sun.shadow.camera.bottom=-35;scene.add(sun);
+const mat=(c,r=.8,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(150,150),mat(0x59635e,1));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const grid=new THREE.GridHelper(100,50,0x7b8a87,0x697773);grid.position.y=.012;grid.material.opacity=.18;grid.material.transparent=true;scene.add(grid);
+for(let i=0;i<34;i++){let x=(Math.random()-.5)*90,z=(Math.random()-.5)*90;if(Math.abs(x)<9&&Math.abs(z)<9)continue;let rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.5+Math.random()*1.7,1),mat(0x555e61));rock.position.set(x,.4,z);rock.scale.y=.5+Math.random();rock.castShadow=true;rock.receiveShadow=true;scene.add(rock)}
+function fighter(color){const g=new THREE.Group(),armor=mat(color,.42,.35),dark=mat(0x202b35,.65,.2),skin=mat(0xc69a78);function box(w,h,d,m,x,y,z){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;g.add(o);return o}
+box(.8,1,.42,armor,0,1.65,0);box(.55,.55,.5,skin,0,2.45,0);box(.88,.2,.48,dark,0,2.15,0);box(.25,.85,.28,armor,-.25,.72,0);box(.25,.85,.28,armor,.25,.72,0);box(.22,.85,.25,dark,-.58,1.65,0);box(.22,.85,.25,dark,.58,1.65,0);box(.15,.12,.15,mat(0x42cfff,.25,.5),0,2.48,.26);
+return g}
+const player=fighter(0x24617b);scene.add(player);player.position.set(0,0,0);
+const enemies=[];function spawn(){const e=fighter(0x873a35);e.scale.setScalar(1+Math.min(level*.002,.6));e.position.set((Math.random()-.5)*24,0,-14-Math.random()*12);scene.add(e);enemies.push({mesh:e,hp:100+level*12,max:100+level*12,attack:0})}
+let level=1,xp=0,kills=0,hp=100,velY=0,onGround=true,attackCd=0,invul=0,started=false;const keys={};let joy={x:0,y:0},noticeTimer=0;
+const $=s=>document.querySelector(s);function say(t){$('#message').textContent=t;$('#message').style.opacity=1;noticeTimer=1.3}
+function updateHud(){$('#level').innerHTML=`LEVEL ${level} <span class="small">/ 1000</span>`;$('#xptext').textContent=`${xp.toLocaleString('pt-BR')} / 9.000 XP`;$('#xp').style.width=(xp/9000*100)+'%';$('#hp').style.width=hp+'%';$('#kills').textContent=kills;$('#wave').textContent='INIMIGOS: '+enemies.length}
+function gain(n){xp+=n;while(xp>=9000&&level<1000){xp-=9000;level++;hp=100;say('LEVEL UP! '+level)}if(level===1000)xp=0;updateHud()}
+function attack(){if(!started||attackCd>0)return;attackCd=.48;player.rotation.y+=0;let hitAny=false;for(let i=enemies.length-1;i>=0;i--){let e=enemies[i],d=player.position.distanceTo(e.mesh.position);if(d<3.5){e.hp-=55+level*2;hitAny=true;e.mesh.position.x+=(e.mesh.position.x-player.position.x)*.22;e.mesh.position.z+=(e.mesh.position.z-player.position.z)*.22;if(e.hp<=0){scene.remove(e.mesh);enemies.splice(i,1);kills++;gain(1200+level*15)}}}if(hitAny)say('IMPACTO!')}
+function jump(){if(onGround){velY=8;onGround=false}}
+window.addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key===' ')jump();if(e.key.toLowerCase()==='j')attack()});window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+$('#hit').onclick=attack;$('#jump').onclick=jump;$('#begin').onclick=()=>{$('#start').style.display='none';started=true;for(let i=0;i<4;i++)spawn();say('SOBREVIVA!')};
+const stick=$('#stick'),nub=$('#nub');let dragging=false;stick.addEventListener('pointerdown',e=>{dragging=true;stick.setPointerCapture(e.pointerId);moveJoy(e)});stick.addEventListener('pointermove',e=>{if(dragging)moveJoy(e)});stick.addEventListener('pointerup',()=>{dragging=false;joy={x:0,y:0};nub.style.transform='translate(0,0)'});stick.addEventListener('pointercancel',()=>{dragging=false;joy={x:0,y:0};nub.style.transform='translate(0,0)'});
+function moveJoy(e){const r=stick.getBoundingClientRect(),dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2),len=Math.hypot(dx,dy),k=Math.min(1,48/(len||1));joy={x:dx*k/48,y:dy*k/48};nub.style.transform=`translate(${joy.x*38}px,${joy.y*38}px)`}
+const clock=new THREE.Clock();function loop(){requestAnimationFrame(loop);let dt=Math.min(clock.getDelta(),.04);if(started){let mx=(keys.d?1:0)-(keys.a?1:0)+joy.x,mz=(keys.s?1:0)-(keys.w?1:0)+joy.y;let l=Math.hypot(mx,mz);if(l>1){mx/=l;mz/=l}player.position.x+=mx*7*dt;player.position.z+=mz*7*dt;if(l>.1)player.rotation.y=Math.atan2(mx,mz);player.position.x=THREE.MathUtils.clamp(player.position.x,-28,28);player.position.z=THREE.MathUtils.clamp(player.position.z,-28,28);velY-=20*dt;player.position.y+=velY*dt;if(player.position.y<=0){player.position.y=0;velY=0;onGround=true}attackCd=Math.max(0,attackCd-dt);invul=Math.max(0,invul-dt);
+for(const e of enemies){let dx=player.position.x-e.mesh.position.x,dz=player.position.z-e.mesh.position.z,d=Math.hypot(dx,dz);if(d>1.65){e.mesh.position.x+=dx/d*1.8*dt;e.mesh.position.z+=dz/d*1.8*dt;e.mesh.rotation.y=Math.atan2(-dx,-dz)}else if(e.attack<=0&&invul<=0){hp=Math.max(0,hp-10);invul=.65;e.attack=.8;updateHud();if(hp<=0){hp=100;player.position.set(0,0,0);say('VOCÊ CAIU! - RETORNO À ARENA');updateHud()}}e.attack=Math.max(0,e.attack-dt)}
+if(enemies.length<4&&Math.random()<dt*.35)spawn();camera.position.lerp(new THREE.Vector3(player.position.x,player.position.y+6,player.position.z+10),.08);camera.lookAt(player.position.x,player.position.y+1.2,player.position.z);if(noticeTimer>0){noticeTimer-=dt;if(noticeTimer<=0)$('#message').style.opacity=0}updateHud()}
+renderer.render(scene,camera)}loop();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script></body></html>
