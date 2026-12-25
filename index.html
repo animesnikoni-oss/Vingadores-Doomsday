@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>UMBRA — Ecos do Abismo</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#070b16;color:#e8f3ff;font-family:system-ui, sans-serif;touch-action:none}
+canvas{display:block;width:100vw;height:100vh;background:#080d1c}
+#hud{position:fixed;left:16px;top:12px;pointer-events:none;text-shadow:0 2px 8px #000}
+#name{font-weight:900;letter-spacing:5px;font-size:15px;color:#9eeaff}
+#health{display:flex;gap:6px;margin-top:8px}.heart{width:17px;height:17px;border:2px solid #a9e9ff;transform:rotate(45deg);border-radius:3px;background:#55c9e8;box-shadow:0 0 12px #36c8ee}
+#hint{position:fixed;top:16px;right:16px;font-size:12px;color:#a8bfd1;text-align:right;max-width:210px;text-shadow:0 2px 5px #000}
+#touch{position:fixed;bottom:18px;left:0;right:0;display:flex;justify-content:space-between;padding:0 18px;pointer-events:none}
+.pad{display:flex;gap:10px;align-items:end}.ctl{pointer-events:auto;width:58px;height:58px;border-radius:50%;border:1px solid #8edcf477;background:#10263bc9;color:#dffaff;font-size:22px;box-shadow:0 0 18px #37c9ef22;backdrop-filter:blur(5px);touch-action:none}
+.ctl.big{width:68px;height:68px;background:#17465acc}.ctl:active{background:#3d9eb5}
+#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse,#12283dcc,#050914f2);text-align:center;padding:24px}
+.panel{max-width:540px}.panel h1{font-size:clamp(36px,8vw,66px);letter-spacing:12px;margin:0;color:#c9f5ff;text-shadow:0 0 24px #45d8ff}.panel p{color:#b7cbd9;line-height:1.6}.panel button{border:1px solid #8ceaff;background:#12374c;color:#e9fbff;padding:14px 28px;border-radius:30px;font-weight:800;letter-spacing:2px;font-size:14px}
+#toast{position:fixed;bottom:100px;left:50%;transform:translateX(-50%);color:#c5f5ff;text-shadow:0 2px 8px #000;font-size:13px;pointer-events:none}
+@media(hover:hover) and (pointer:fine){#touch{opacity:.35}}
+</style></head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><div id="name">UMBRA <span style="font-weight:400;letter-spacing:2px">/ ECOS DO ABISMO</span></div><div id="health"></div></div>
+<div id="hint">WASD / ← → para mover<br>ESPAÇO para saltar · J para atacar</div>
+<div id="toast">Encontre o Santuário Esquecido</div>
+<div id="touch"><div class="pad"><button class="ctl" data-k="left">◀</button><button class="ctl" data-k="right">▶</button></div><div class="pad"><button class="ctl" data-k="jump">↑</button><button class="ctl big" data-k="attack">✦</button></div></div>
+<div id="overlay"><div class="panel"><h1>UMBRA</h1><p>ECOS DO ABISMO<br><br>Um reino antigo dorme sob a terra. Atravesse ruínas esquecidas, enfrente os Vigias e descubra o que apagou a luz do mundo.</p><p style="font-size:12px">PROTÓTIPO JOGÁVEL · CONTROLES TÁTEIS E TECLADO</p><button id="start">INICIAR JORNADA</button></div></div>
+<script>
+(()=> {
+const c=document.getElementById('game'),ctx=c.getContext('2d'),overlay=document.getElementById('overlay'),healthEl=document.getElementById('health'),toast=document.getElementById('toast');
+let W=0,H=0,scale=1,cam=0,started=false,keys={},touch={},time=0,shake=0;
+function resize(){W=c.width=innerWidth*devicePixelRatio;H=c.height=innerHeight*devicePixelRatio;scale=devicePixelRatio;ctx.setTransform(scale,0,0,scale,0,0);W=innerWidth;H=innerHeight}
+addEventListener('resize',resize);resize();
+const worldW=3300, floorY=H*.78;
+const platforms=[
+{x:0,y:floorY,w:620,h:100},{x:710,y:floorY-90,w:210,h:24},{x:1010,y:floorY-155,w:190,h:24},
+{x:1260,y:floorY,w:480,h:100},{x:1810,y:floorY-100,w:230,h:24},{x:2110,y:floorY-175,w:220,h:24},
+{x:2400,y:floorY,w:900,h:100},{x:2700,y:floorY-115,w:190,h:24}
+];
+let player={x:100,y:floorY-60,vx:0,vy:0,w:32,h:52,face:1,hp:5,max:5,on:false,atk:0,inv:0};
+let enemies=[{x:530,y:floorY-38,w:38,h:38,hp:3,dir:-1,kind:0},{x:1460,y:floorY-38,w:42,h:38,hp:4,dir:1,kind:0},{x:2500,y:floorY-64,w:62,h:64,hp:12,dir:-1,kind:1,boss:true}];
+let particles=[],sparks=[];
+function reset(){player.x=100;player.y=floorY-60;player.vx=player.vy=0;player.hp=5;enemies.forEach((e,i)=>{e.hp=e.boss?12:(i===1?4:3);e.x=[530,1460,2500][i]});health()}
+function health(){healthEl.innerHTML='';for(let i=0;i<player.max;i++){let d=document.createElement('i');d.className='heart';d.style.opacity=i<player.hp?'1':'.18';healthEl.appendChild(d)}}
+health();
+function hit(e){if(player.atk>0){let range=player.face>0?player.x+player.w:player.x-66;if((player.face>0&&e.x<range+64&&e.x+e.w>range)||(player.face<0&&e.x+e.w>range-64&&e.x<range)){e.hp-=1;shake=5;for(let i=0;i<12;i++)particles.push({x:e.x+e.w/2,y:e.y+e.h/2,vx:(Math.random()-.5)*5,vy:(Math.random()-.5)*5,life:24,color:'#82eaff'});if(e.hp<=0){toast.textContent=e.boss?'O VIGIA CAIU — CAMINHO LIBERADO':'Criatura derrotada';setTimeout(()=>toast.textContent='Explore as ruínas e procure passagens ocultas',1800)}}}}
+function update(){
+time++;let left=keys.ArrowLeft||keys.a||touch.left,right=keys.ArrowRight||keys.d||touch.right,jump=keys[' ']||keys.ArrowUp||keys.w||touch.jump,attack=keys.j||keys.J||touch.attack;
+if(left){player.vx-=.7;player.face=-1}if(right){player.vx+=.7;player.face=1}player.vx*=.82;player.vx=Math.max(-5,Math.min(5,player.vx));
+if(jump&&player.on){player.vy=-12.5;player.on=false}
+if(attack&&player.atk<=0){player.atk=13}
+if(player.atk>0){player.atk--;enemies.forEach(e=>{if(e.hp>0)hit(e)})}
+player.vy+=.58;player.x+=player.vx;player.y+=player.vy;player.on=false;
+for(const p of platforms){if(player.x+player.w>p.x&&player.x<p.x+p.w&&player.y+player.h>=p.y&&player.y+player.h-player.vy<=p.y+8&&player.vy>=0){player.y=p.y-player.h;player.vy=0;player.on=true}}
+if(player.x<0)player.x=0;if(player.x>worldW-player.w)player.x=worldW-player.w;
+for(const e of enemies){if(e.hp<=0)continue;let dx=player.x-e.x;if(Math.abs(dx)<370){e.dir=dx>0?1:-1;e.x+=e.dir*(e.boss?1.0:.65)}if(player.x<e.x+e.w&&player.x+player.w>e.x&&player.y<e.y+e.h&&player.y+player.h>e.y&&player.inv<=0){player.hp--;player.inv=70;player.vx=player.x<e.x?-7:7;player.vy=-5;shake=10;health();if(player.hp<=0){toast.textContent='Você caiu nas ruínas. Toque em reiniciar.';setTimeout(()=>{overlay.style.display='flex';overlay.querySelector('h1').textContent='FIM DE JOGO';overlay.querySelector('p').innerHTML='As sombras venceram desta vez.<br>Mas a jornada ainda não terminou.';overlay.querySelector('button').textContent='TENTAR NOVAMENTE'},600)}}}
+if(player.inv>0)player.inv--;if(player.atk>0&&time%2===0)sparks.push({x:player.x+player.w/2+player.face*30,y:player.y+25,life:8});
+particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.12;p.life--});particles=particles.filter(p=>p.life>0);sparks.forEach(p=>p.life--);sparks=sparks.filter(p=>p.life>0);
+cam=Math.max(0,Math.min(worldW-W,player.x-W*.38));if(player.x>2600&&enemies[2].hp<=0)toast.textContent='O horizonte além do abismo aguarda...';
+}
+function bg(){
+let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#090f25');g.addColorStop(.55,'#101b35');g.addColorStop(1,'#17243a');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+for(let layer=0;layer<3;layer++){let par=[.12,.24,.4][layer];ctx.fillStyle=['#111a31','#17233b','#1b2b43'][layer];ctx.beginPath();ctx.moveTo(0,H);for(let x=-50;x<W+100;x+=50){let wx=x+cam*par;let y=H*(.40+layer*.11)+Math.sin(wx*.006+layer)*32+Math.sin(wx*.017)*12;ctx.lineTo(x,y)}ctx.lineTo(W,H);ctx.fill()}
+for(let i=0;i<50;i++){let x=((i*173-cam*.18)%(W+40)+W+40)%(W+40),y=(i*97+time*.15)%(H*.7);ctx.fillStyle=`rgba(117,215,255,${.18+.25*Math.sin(time*.03+i)})`;ctx.beginPath();ctx.arc(x,y,1.2+(i%3),0,Math.PI*2);ctx.fill()}
+}
+function draw(){
+ctx.save();if(shake>0){ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);shake*=.8}
+bg();ctx.save();ctx.translate(-cam,0);
+ // distant ruins
+ for(let x=180;x<worldW;x+=390){ctx.fillStyle='#0c172b';ctx.fillRect(x,floorY-230,32,230);ctx.fillRect(x-35,floorY-240,102,18);ctx.fillStyle='#27435a';ctx.fillRect(x+12,floorY-210,3,90);ctx.fillStyle='#48c6dc';ctx.globalAlpha=.25;ctx.fillRect(x+10,floorY-205,7,5);ctx.globalAlpha=1}
+ // platforms and ground
+ for(const p of platforms){let gg=ctx.createLinearGradient(0,p.y,0,p.y+35);gg.addColorStop(0,'#426078');gg.addColorStop(.18,'#233c54');gg.addColorStop(1,'#101d31');ctx.fillStyle=gg;ctx.fillRect(p.x,p.y,p.w,p.h);ctx.fillStyle='#82c8d5';ctx.globalAlpha=.45;ctx.fillRect(p.x,p.y,p.w,3);ctx.globalAlpha=1;for(let x=p.x+12;x<p.x+p.w;x+=48){ctx.fillStyle='#314d61';ctx.fillRect(x,p.y+13,18,2)}}
+ // glowing plants
+ for(let x=120;x<worldW;x+=235){ctx.strokeStyle='#317f91';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x,floorY);ctx.quadraticCurveTo(x-18,floorY-28,x+3,floorY-48);ctx.stroke();ctx.fillStyle='#7deaff';ctx.shadowColor='#4de4ff';ctx.shadowBlur=15;ctx.beginPath();ctx.arc(x+3,floorY-50,5,0,7);ctx.fill();ctx.shadowBlur=0}
+ // enemies
+ for(const e of enemies){if(e.hp<=0)continue;ctx.save();ctx.translate(e.x+e.w/2,e.y+e.h/2);let boss=e.boss;ctx.shadowColor=boss?'#e05c9b':'#4ee6e8';ctx.shadowBlur=boss?22:12;ctx.fillStyle=boss?'#542c58':'#203c50';ctx.beginPath();ctx.ellipse(0,0,e.w*.52,e.h*.48,0,0,7);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle=boss?'#ff9acb':'#a5f7ef';ctx.fillRect(-10,-5,5,5);ctx.fillRect(6,-5,5,5);ctx.strokeStyle=boss?'#d77baa':'#72b5c3';ctx.lineWidth=4;for(let k=-1;k<=1;k+=2){ctx.beginPath();ctx.moveTo(k*12,10);ctx.lineTo(k*22,24);ctx.stroke()}if(boss){ctx.strokeStyle='#eaa1d2';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(-18,-18);ctx.lineTo(-28,-35);ctx.moveTo(18,-18);ctx.lineTo(28,-35);ctx.stroke()}ctx.restore();
+ ctx.fillStyle='#26394e';ctx.fillRect(e.x,e.y-12,e.w,4);ctx.fillStyle=boss?'#ed70ad':'#7ce8ee';ctx.fillRect(e.x,e.y-12,e.w*Math.max(0,e.hp/(boss?12:4)),4)}
+ // player
+ ctx.save();ctx.translate(player.x+player.w/2,player.y+player.h/2);if(player.inv>0&&time%6<3)ctx.globalAlpha=.35;ctx.shadowColor='#65dfff';ctx.shadowBlur=18;
+ ctx.fillStyle='#152d43';ctx.beginPath();ctx.roundRect(-14,-14,28,30,9);ctx.fill();ctx.fillStyle='#bdeeff';ctx.beginPath();ctx.moveTo(-13,-13);ctx.quadraticCurveTo(-22,-35,0,-29);ctx.quadraticCurveTo(22,-35,13,-13);ctx.closePath();ctx.fill();ctx.fillStyle='#17344d';ctx.fillRect(-9,-3,18,5);ctx.fillStyle='#68e8ff';ctx.fillRect(player.face>0?3:-8,-2,5,3);
+ ctx.shadowBlur=0;ctx.strokeStyle='#a7f4ff';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(player.face*9,8);ctx.lineTo(player.face*23,25);ctx.stroke();ctx.restore();
+ if(player.atk>0){ctx.strokeStyle='#a4f6ff';ctx.lineWidth=5;ctx.shadowColor='#58dcff';ctx.shadowBlur=18;ctx.beginPath();let sx=player.x+player.w/2,sy=player.y+25;ctx.arc(sx+player.face*14,sy,35,player.face>0?-.9:Math.PI-.9,player.face>0?.9:Math.PI+.9);ctx.stroke();ctx.shadowBlur=0}
+ particles.forEach(p=>{ctx.globalAlpha=p.life/24;ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,4,4);ctx.globalAlpha=1});
+ ctx.restore();ctx.restore();
+ // vignette
+ let v=ctx.createRadialGradient(W/2,H/2,H*.2,W/2,H/2,H*.8);v.addColorStop(0,'transparent');v.addColorStop(1,'#020611aa');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+ ctx.restore();
+}
+function loop(){if(started)update();draw();requestAnimationFrame(loop)}loop();
+addEventListener('keydown',e=>{keys[e.key]=true;if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault()});
+addEventListener('keyup',e=>keys[e.key]=false);
+document.querySelectorAll('.ctl').forEach(b=>{let k=b.dataset.k;const on=e=>{e.preventDefault();touch[k]=true},off=e=>{e.preventDefault();touch[k]=false};b.addEventListener('pointerdown',on);b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('pointerleave',off)});
+document.getElementById('start').onclick=()=>{overlay.style.display='none';started=true;reset();toast.textContent='A luz azul revela caminhos esquecidos';setTimeout(()=>toast.textContent='WASD / setas · Espaço: saltar · J: atacar',3000)};
+})();
+</script></body></html>
